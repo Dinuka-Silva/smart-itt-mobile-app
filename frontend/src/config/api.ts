@@ -44,14 +44,11 @@ function resolveHostIp(): string | null {
 export const getBaseUrl = (): string => {
   const envUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
 
-  // If on Web
+  // If on Web: dynamically align with current browser hostname (localhost or LAN IP)
   if (Platform.OS === 'web') {
-    // If opened from a remote browser on the local network (not localhost), use the browser's hostname
     if (typeof window !== 'undefined' && window.location?.hostname) {
       const hostname = window.location.hostname;
-      if (hostname && hostname !== 'localhost' && hostname !== '127.0.0.1') {
-        return `http://${hostname}:8080/api/v1`;
-      }
+      return `http://${hostname}:8080/api/v1`;
     }
     return envUrl || 'http://localhost:8080/api/v1';
   }
@@ -62,14 +59,19 @@ export const getBaseUrl = (): string => {
     return envUrl;
   }
 
-  // 2. Resolve dynamically from Expo bundler host (works with physical devices on LAN)
+  // 2. Resolve dynamically from Expo bundler host (works with physical devices on LAN / hotspot)
   const hostIp = resolveHostIp();
   if (hostIp) {
     return `http://${hostIp}:8080/api/v1`;
   }
 
-  // 3. Fallback to development machine LAN IP for physical devices or emulator
-  return 'http://192.168.1.136:8080/api/v1';
+  // 3. Android Emulator fallback to host loopback alias (10.0.2.2)
+  if (Platform.OS === 'android') {
+    return 'http://10.0.2.2:8080/api/v1';
+  }
+
+  // 4. Default fallback to localhost
+  return 'http://localhost:8080/api/v1';
 };
 
 const API_BASE_URL = getBaseUrl();
