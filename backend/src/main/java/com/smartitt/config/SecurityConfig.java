@@ -31,6 +31,12 @@ public class SecurityConfig {
     private final JwtAuthFilter jwtAuthFilter;
     private final com.smartitt.security.ApiKeyAuthFilter apiKeyAuthFilter;
 
+    @org.springframework.beans.factory.annotation.Value("${spring.profiles.active:dev}")
+    private String activeProfile;
+
+    @org.springframework.beans.factory.annotation.Value("${app.cors.allowed-origins:*}")
+    private String allowedOrigins;
+
     @Bean
     public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
@@ -43,6 +49,8 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+        boolean isDev = "dev".equalsIgnoreCase(activeProfile);
+
         http
             .csrf(AbstractHttpConfigurer::disable)
             .cors(cors -> cors.configurationSource(corsConfigurationSource()))
@@ -50,31 +58,42 @@ public class SecurityConfig {
                 .frameOptions(frame -> frame.sameOrigin())
             )
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-            .authorizeHttpRequests(auth -> auth
+            .authorizeHttpRequests(auth -> {
                 // Allow preflight CORS OPTIONS requests for all paths
-                .requestMatchers(org.springframework.http.HttpMethod.OPTIONS, "/**").permitAll()
-                // Public endpoints
-                .requestMatchers(
-                    "/api/v1/auth/**",
-                    "/swagger-ui/**",
-                    "/swagger-ui.html",
-                    "/api-docs/**",
-                    "/v3/api-docs/**",
-                    "/h2-console/**"
-                ).permitAll()
+                auth.requestMatchers(HttpMethod.OPTIONS, "/**").permitAll();
+                // Public authentication endpoints
+                auth.requestMatchers("/api/v1/auth/**").permitAll();
+                // Dev-only documentation & H2 console
+                if (isDev) {
+                    auth.requestMatchers(
+                        "/swagger-ui/**",
+                        "/swagger-ui.html",
+                        "/api-docs/**",
+                        "/v3/api-docs/**",
+                        "/h2-console/**"
+                    ).permitAll();
+                } else {
+                    auth.requestMatchers(
+                        "/swagger-ui/**",
+                        "/swagger-ui.html",
+                        "/api-docs/**",
+                        "/v3/api-docs/**",
+                        "/h2-console/**"
+                    ).hasRole("ADMIN");
+                }
                 // Admin-only endpoints
-                .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
+                auth.requestMatchers("/api/v1/admin/**").hasRole("ADMIN");
                 // Supervisor + Admin can access approval and report endpoints
-                .requestMatchers(
+                auth.requestMatchers(
                     "/api/v1/approvals/**",
                     "/api/v1/reports/**",
                     "/api/v1/dashboard"
-                ).hasAnyRole("SUPERVISOR", "ADMIN")
+                ).hasAnyRole("SUPERVISOR", "ADMIN");
                 // Dashboard for drivers
-                .requestMatchers("/api/v1/dashboard/driver/**").hasAnyRole("DRIVER", "ADMIN")
+                auth.requestMatchers("/api/v1/dashboard/driver/**").hasAnyRole("DRIVER", "ADMIN");
                 // All other authenticated endpoints
-                .anyRequest().authenticated()
-            )
+                auth.anyRequest().authenticated();
+            })
             .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
             .addFilterAfter(apiKeyAuthFilter, JwtAuthFilter.class);
 
@@ -84,7 +103,11 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOriginPatterns(List.of("*"));
+        List<String> origins = java.util.Arrays.stream(allowedOrigins.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .toList();
+        config.setAllowedOriginPatterns(origins.isEmpty() ? List.of("*") : origins);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"));
         config.setAllowedHeaders(List.of("*"));
         config.setExposedHeaders(List.of("Authorization", "Content-Type", "X-Total-Count", "X-API-KEY"));
