@@ -72,6 +72,39 @@ spring:
       enabled: false
 
 ---
+# TiDB Cloud Serverless Profile (MySQL-compatible)
+spring:
+  config:
+    activate:
+      on-profile: tidb
+
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:mysql://gateway01.ap-southeast-1.prod.aws.tidbcloud.com:4000/smartitt?createDatabaseIfNotExist=true&sslMode=VERIFY_IDENTITY&useSSL=true}
+    username: ${SPRING_DATASOURCE_USERNAME:}
+    password: ${SPRING_DATASOURCE_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+      connection-timeout: 30000
+      pool-name: SmartIttHikariPoolTiDB
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.MySQLDialect
+
+  flyway:
+    enabled: false
+
+  h2:
+    console:
+      enabled: false
+
+---
 # Common Configuration
 security:
   api-key: ${API_KEY:smart-itt-sec-key-prod-2026}
